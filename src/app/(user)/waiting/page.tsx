@@ -367,7 +367,7 @@ function WaitingRoom() {
 
                     let qrText: string | null = null;
 
-                    for (let angle = -10; angle <= 10; angle += 2) {
+                    for (let angle = -30; angle <= 30; angle += 1) {
                         qrText = tryDetectQR(angle);
                         if (qrText) break;
                     }
