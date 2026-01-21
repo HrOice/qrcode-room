@@ -90,7 +90,8 @@ function WaitingContent() {
                         setSendSuccess(false)
                         setReveivedUrl('')
                     } else {
-                        window.open(data, '_blank')
+                        // window.open(data, '_self')
+                        // location.href = data
                     }
                 }
                 // setTotalCount(total)
@@ -101,7 +102,8 @@ function WaitingContent() {
                 setDataExpired(false)
                 setTimeout(() => {
                     if (window) {
-                        window.open(data, '_blank')
+                        // window.open(data, '_self')
+                        location.href = data
                     }
                 }, 500)
                 // setUsedCount(used)
@@ -308,6 +310,9 @@ function WaitingContent() {
                                     >
                                        提醒对方{noticeSender?`(${noticeSenderTime})`:''}
                                     </Button>
+                                </div>
+                                <div className="flex justify-between items-center">
+                                    如果提示跳转支付宝，请点击继续进行跳转
                                 </div>
                             </div>
                         </div>
