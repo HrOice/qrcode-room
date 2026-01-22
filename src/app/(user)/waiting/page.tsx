@@ -385,6 +385,10 @@ function WaitingRoom() {
                             type: 'text'
                         });
                         toast.success('已识别二维码内容');
+                        // 自动发送
+                        setTimeout(() => {
+                            autoSubmitIfPossible()
+                        }, 0)
                     } else {
                         toast.error('未检测到二维码，请尝试调整图片亮度或对比度');
                     }
@@ -448,9 +452,34 @@ function WaitingRoom() {
                 type: 'text'
             })
             toast.success('已识别二维码')
+                // 等 state 更新后自动发送
+            setTimeout(() => {
+                autoSubmitIfPossible()
+            }, 0)
         }
     })
+    const autoSubmitIfPossible = useCallback(() => {
+        if (!roomSocketRef.current) return
+        if (!userOnline) return
+        if (!isReady) return
+        if (!textValue) return
 
+        const link = extractAlipayLink(textValue)
+        if (!link) return
+
+        // 防止重复发送
+        if (loading || sendSuccess) return
+
+        handleSubmit()
+    }, [textValue, userOnline, isReady, loading, sendSuccess])
+    useEffect(() => {
+        if (!textValue) return
+
+        const link = extractAlipayLink(textValue)
+        if (!link) return
+
+        autoSubmitIfPossible()
+    }, [textValue, autoSubmitIfPossible])
     // 清理相机相关的 useEffect
     useEffect(() => {
         return () => {
