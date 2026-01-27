@@ -39,6 +39,7 @@ function WaitingRoom() {
         type: 'text' | 'image';
     } | null>(null)
     const [loading, setLoading] = useState(false)
+    const [sending, setSending] = useState(false)
     const [reconnect, setReconnect] = useState(true)
     const [reconnectKey, setReconnectKey] = useState(0) // 添加重连计数器
     const [leaveModalOpen, setLeaveModalOpen] = useState(false)
@@ -411,6 +412,7 @@ function WaitingRoom() {
         }
         setLoading(true)
         try {
+            setSending(true);
             roomSocketRef.current!.adminSend(textValue, (used, total) => {
                 if (used <= total && used >= 0) {
                     toast.success('发送成功')
@@ -471,7 +473,7 @@ function WaitingRoom() {
         if (loading || sendSuccess) return
 
         handleSubmit()
-    }, [textValue, userOnline, isReady, loading, sendSuccess])
+    }, [textValue, userOnline, isReady, loading, sending, sendSuccess])
     useEffect(() => {
         if (!textValue) return
 
@@ -479,7 +481,7 @@ function WaitingRoom() {
         if (!link) return
 
         autoSubmitIfPossible()
-    }, [textValue, autoSubmitIfPossible])
+    }, [textValue, sending, sendSuccess,autoSubmitIfPossible])
     // 清理相机相关的 useEffect
     useEffect(() => {
         return () => {
@@ -641,7 +643,7 @@ function WaitingRoom() {
                         block
                         type="primary"
                         loading={loading}
-                        disabled={!textValue || !userOnline}
+                        disabled={sendSuccess || sending ||!textValue || !userOnline}
                         onClick={handleSubmit}
                     >
                         发送给学生
