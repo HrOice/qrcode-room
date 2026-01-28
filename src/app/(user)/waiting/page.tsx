@@ -45,6 +45,7 @@ function WaitingRoom() {
     const [leaveModalOpen, setLeaveModalOpen] = useState(false)
     const readyRef = useRef(false)  // 添加 ref 来跟踪最新状态'
     const [usedCount, setUsedCount] = useState(0)
+    const sendingRef = useRef(false)
 
     const [roomId, setRoomId] = useState(0)
     const [showRoomQR, setShowRoomQR] = useState(false)
@@ -414,6 +415,7 @@ function WaitingRoom() {
         try {
             setSending(true);
             roomSocketRef.current!.adminSend(textValue, (used, total) => {
+                sendingRef.current = false 
                 if (used <= total && used >= 0) {
                     toast.success('发送成功')
                     setSendSuccess(true)
@@ -465,13 +467,14 @@ function WaitingRoom() {
         if (!userOnline) return
         if (!isReady) return
         if (!textValue) return
+        if (sendingRef.current) return   // ⭐ 核心
 
         const link = extractAlipayLink(textValue)
         if (!link) return
 
         // 防止重复发送
         if (loading || sendSuccess) return
-
+        sendingRef.current = true   
         handleSubmit()
     }, [textValue, userOnline, isReady, loading, sending, sendSuccess])
     useEffect(() => {
