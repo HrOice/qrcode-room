@@ -454,7 +454,9 @@ export async function adminJoinRoom(roomId: number, adminId: number, socketId: s
 export async function triggerExpiredRooms(timeout:number, onExpired:(socket: Socket) => void) {
     const expiredRooms = await findExpiredRoom(timeout)
     const rIds = expiredRooms.map((r) => r.room.id);
-    log.info('expired-rooms-found', { count: rIds.length, roomIds: rIds });
+    if (rIds.length > 0) {
+        log.info('expired-rooms-found', { count: rIds.length, roomIds: rIds });
+    }
     expiredRooms.forEach((room) => {
         roomCache.deleleRoom(room.room.id);
         if (room.socket) {
