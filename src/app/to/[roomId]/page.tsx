@@ -19,7 +19,10 @@ function WaitingContent() {
     const [reconnectKey, setReconnectKey] = useState(0) // 添加重连计数器
     const [adminJoin, setAdminJoin] = useState(false)
     const [adminReady, setAdminReady] = useState(false)
-    const [roomId, setRoomId] = useState(0);
+    const [roomId, setRoomId] = useState(() => {
+        const id = params.roomId ? decodeRoomUrl(String(params.roomId)) : null
+        return id ? parseInt(id as string) : 0
+    });
     const [ready, setReady] = useState(false) // 添加用户准备状态
     const readyRef = useRef(false)  // 添加 ref 来跟踪最新状态
     const [reveivedUrl, setReveivedUrl] = useState('')
@@ -183,7 +186,13 @@ function WaitingContent() {
             <div className="bg-white rounded-lg p-4">
                 <div className="space-y-2">
                     <div className="text-sm text-gray-500">房间号</div>
-                    <div className="font-mono text-lg">{roomId}</div>
+                    <div className="font-mono text-lg">
+                        {roomId === 0 ? (
+                            <span className="text-gray-400">正在连接，请稍候...</span>
+                        ) : (
+                            roomId
+                        )}
+                    </div>
                 </div>
                 {/* <div className="mt-2 space-y-2">
                     <div className="text-sm text-gray-500">CDKey</div>

@@ -15,10 +15,17 @@ export default function AdminLogin() {
     const { setAuth } = useAuth()
 
     const handleLogin = async () => {
-        const res = await fetch('/api/admin/login', {
-            method: 'POST',
-            body: JSON.stringify({ username, password })
-        })
+        let res: Response
+        try {
+            res = await fetch('/api/admin/login', {
+                method: 'POST',
+                body: JSON.stringify({ username, password })
+            })
+        } catch {
+            toast.error('网络连接失败，请检查网络后重试')
+            setTimeout(() => window.location.reload(), 2000)
+            return
+        }
         const data = await res.json()
         if (data.token) {
             setAuth(data.token, data.user)

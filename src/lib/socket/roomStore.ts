@@ -4,6 +4,9 @@ import { Room } from "@prisma/client";
 import { Socket } from 'socket.io';
 import { invalidCDKey } from '../service/CDkeyService';
 import { checkRoomOrCreate, deleteRooms, findAndDeleteRoom, senderCheckRoomOrCreate, updateAdminInfo, updateReceiverInfo } from '../service/RoomService';
+import { createLogger } from './logger';
+const log = createLogger('RoomStore');
+
 
 class RoomStatus {
     private clientLastActive: Date;
@@ -30,6 +33,8 @@ class RoomStatus {
         this.adminLastActive = new Date('2000-01-01');
         this._socket = socket
         this._adminSocket = adminSocket
+        if (adminSocket) this.adminSocketId = adminSocket.id
+        if (socket) this.socketId = socket.id
     }
 
     setData(data:string) {
@@ -116,7 +121,7 @@ class RoomStatus {
         return this.socketId;
     }
 
-    validAdminSocketId(socketId: string) {
+    validAdminSocketId(socketId: string): boolean {
         if (!this.adminSocketId) {
             this.setAdminSocketId(socketId);
             return true;
@@ -124,6 +129,7 @@ class RoomStatus {
         if (this.adminSocketId !== socketId) {
             return false;
         }
+        return true;
     }
 
     cancelAdminSocketId(socketId: string) {
@@ -149,7 +155,7 @@ class RoomStatus {
         }
     }
 
-    validSocketId(socketId: string) {
+    validSocketId(socketId: string): boolean {
         if (!this.socketId) {
             this.setSocketId(socketId);
             return true;
@@ -157,6 +163,7 @@ class RoomStatus {
         if (this.socketId !== socketId) {
             return false;
         }
+        return true;
     }
 
     updateRoom(room: Room) {
@@ -187,14 +194,14 @@ class RoomStatus {
     isClientOnline(): boolean {
         const now = new Date();
         const r = !!this.socketId && (now.getTime() - this.clientLastActive.getTime() <= this.activeTimeout);
-        console.log('isClientOnline', r, this.socketId, now, this.clientLastActive)
+        log.info('client-online-check', { online: r, socketId: this.socketId, now, lastActive: this.clientLastActive })
         return r;
     }
 
     isAdminOnline(): boolean {
         const now = new Date();
         const r = !!this.adminSocketId && (now.getTime() - this.adminLastActive.getTime() <= this.activeTimeout);
-        console.log('isAdminOnline', r, this.adminSocketId, now, this.adminLastActive)
+        log.info('admin-online-check', { online: r, adminSocketId: this.adminSocketId, now, lastActive: this.adminLastActive })
         return r;
     }
 
@@ -217,7 +224,7 @@ class RoomCache {
     private roomMap: Map<number, RoomStatus>;
 
     constructor() {
-        console.log('init roomCache...')
+        log.info('room-cache-init')
         this.roomMap = new Map<number, RoomStatus>();
     }
 
@@ -262,7 +269,7 @@ export async function getRoom(id: number) {
         }
         return rs;
     } catch (error){
-        console.error('查询房间失败哦:',id, error);
+        log.error('get-room-failed', { id, error });
         throw error;
     }
 }
@@ -279,7 +286,7 @@ export async function deleteRoom(ids: number[]): Promise<void> {
             roomCache.deleleRoom(id);
         });
     } catch (error) {
-        console.error('删除房间失败:', error);
+        log.error('delete-room-failed', { error });
         throw error;
     }
 }
@@ -291,7 +298,7 @@ export async function findInactiveRoom(): Promise<RoomStatus[]> {
             return !room.isOnline()
         });
     } catch (error) {
-        console.error('查找不活跃房间失败:', error);
+        log.error('find-inactive-room-failed', { error });
         return [];
     }
 }
@@ -303,7 +310,7 @@ export async function findExpiredRoom(timeout: number) {
             return room.checkRoomExpired(timeout)
         });
     } catch (error) {
-        console.error('查找过期房间失败:', error);
+        log.error('find-expired-room-failed', { error });
         return [];
     }
 }
@@ -333,13 +340,15 @@ export async function adminJoinCreateRoom(roomId: number,
             }
         } else {
             rs = roomCache.getRoom(room.id)
+            rs!.adminSocket = socket
+            rs!.setAdminSocketId(adminSocketId)
             rs!.updateAdminActive()
             rs!.setRoomCreatedAt()
         }
 
         return room;
     } catch (error) {
-        console.error('user 加入房间失败:', error);
+        log.error('admin-join-create-room-failed', { error });
         throw error;
     }
 }
@@ -353,7 +362,7 @@ export async function receiverJoinRoom(roomId: number, socketId: string, socket:
         rs.socket = socket
         // 先更新admin信息
         const room = await updateReceiverInfo(roomId, socketId);
-        console.log('receiver join', room)
+        log.info('receiver-joined', { roomId: room.id, socketId: room.socketId })
         rs.updateRoom(room);
         rs.updateClientActive()
         if (!room) {
@@ -362,7 +371,7 @@ export async function receiverJoinRoom(roomId: number, socketId: string, socket:
         }
         return room;
     } catch (error) {
-        console.error('管理员加入房间失败:', error);
+        log.error('receiver-join-failed', { error });
         throw error;
     }
 }
@@ -381,7 +390,7 @@ export async function clientJoinRoom(ip: string, cdkeyId: number, socketId: stri
 
         return room;
     } catch (error) {
-        console.error('客户端加入房间失败:', error);
+        log.error('client-join-failed', { error });
         throw error;
     }
 }
@@ -394,7 +403,7 @@ export async function clientLeaveRoom(roomId: number): Promise<Room | undefined>
         }
         return room;
     } catch (error) {
-        console.error('客户端离开房间失败:', error);
+        log.error('client-leave-failed', { error });
         throw error;
     }
 }
@@ -409,7 +418,7 @@ export async function heartBeat(roomId: number, socketId: string, role: string):
         room.updateActive(role)
         return room.room;
     } catch (error) {
-        console.error('心跳更新失败:', error);
+        log.error('heartbeat-update-failed', { error });
         throw error;
     }
 }
@@ -428,7 +437,7 @@ export async function adminJoinRoom(roomId: number, adminId: number, socketId: s
         }
         // 先更新admin信息
         const room = await updateAdminInfo(roomId, adminId, socketId);
-        console.log('admin join', room)
+        log.info('admin-joined', { roomId: room.id, adminSocketId: room.adminSocketId })
         rs.updateRoom(room);
         rs.updateAdminActive()
         if (!room) {
@@ -437,7 +446,7 @@ export async function adminJoinRoom(roomId: number, adminId: number, socketId: s
         }
         return room;
     } catch (error) {
-        console.error('管理员加入房间失败:', error);
+        log.error('admin-join-failed', { error });
         throw error;
     }
 }
@@ -445,7 +454,7 @@ export async function adminJoinRoom(roomId: number, adminId: number, socketId: s
 export async function triggerExpiredRooms(timeout:number, onExpired:(socket: Socket) => void) {
     const expiredRooms = await findExpiredRoom(timeout)
     const rIds = expiredRooms.map((r) => r.room.id);
-    console.log('find expired room:', rIds.length, rIds);
+    log.info('expired-rooms-found', { count: rIds.length, roomIds: rIds });
     expiredRooms.forEach((room) => {
         roomCache.deleleRoom(room.room.id);
         if (room.socket) {

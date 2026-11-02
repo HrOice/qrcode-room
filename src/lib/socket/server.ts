@@ -13,14 +13,15 @@ import {
   receiverJoinRoom,
   roomCache,
   triggerExpiredRooms
-} from './roomStore';
-
+ } from './roomStore';
+import { createLogger } from './logger';
 const ROOM_EXPIRED = parseInt(process.env.ROOM_EXPIRED || "1800000")
 // 心跳检查间隔
 const HEARTBEAT_INTERVAL = 10000
 // 断线超时时间
-const TIMEOUT_MS = 60000
-interface StatusResponse {
+ const TIMEOUT_MS = 60000
+const log = createLogger('Socket');
+ interface StatusResponse {
   online: boolean;
   ready: boolean;
   selfReady: boolean;
@@ -51,22 +52,24 @@ export async function checkStatus(
           setTimeout(() => reject(new Error('Status check timeout')), timeout)
         )
       ]);
-      console.log('check status for receiver result:', senderStatus, isOnline(), rs!.receiverReady);
+      const online = isOnline();
+      log.info('status-check-receiver', { senderReady: senderStatus, clientOnline: online, receiverReady: rs!.receiverReady });
       return {
-        online: isOnline(),
+        online,
         ready: !!senderStatus,
         selfReady: rs!.receiverReady
       };
     } else {
-      console.log('check status for sender result:', isOnline(), rs!.receiverReady);
+      const online = isOnline();
+      log.info('status-check-sender', { clientOnline: online, receiverReady: rs!.receiverReady });
       return {
-        online: isOnline(),
+        online,
         ready: rs!.receiverReady,
         selfReady: false // 无用
       };
     }
   } catch (error) {
-    console.error('Status check failed:', error);
+    log.error('status-check-failed', { error });
     return {
       online: false,
       ready: false,
@@ -193,7 +196,7 @@ export function createSocketServer(server: any) {
       }
       next()
     } catch (error) {
-      console.error('Auth error:', error)
+      log.error('auth-failed', { error })
       next(new Error('unauthorized'))
     }
   })
@@ -214,7 +217,7 @@ export function createSocketServer(server: any) {
 
     // 检查roomCreatedAt，如果超过30分钟，清除掉并失效cdkey
     triggerExpiredRooms(ROOM_EXPIRED, (socket: Socket) => {
-      console.log('room-expired', socket.data.roomId, socket.id)
+      log.info('room-expired', { roomId: socket.data.roomId, socketId: socket.id })
       socket.emit('room-expired', () => {
         socket.disconnect()
       })
@@ -222,7 +225,7 @@ export function createSocketServer(server: any) {
   }, HEARTBEAT_INTERVAL)
 
   io.on('connection', (socket) => {
-    console.log('Client connected with record:', socket.data)
+    log.info('client-connected', { role: socket.data.role, roomId: socket.data.roomId, key: socket.data.key, socketId: socket.id })
 
     if (socket.data.role === 'client') {
       // 接收方创建房间
@@ -259,7 +262,7 @@ export function createSocketServer(server: any) {
     socket.on('disconnect', () => {
       const roomId = socket.data.roomId;
       const rs = roomCache.getRoom(roomId);
-      console.log('Client disconnected:', roomId, socket.id, socket.data.role)
+      log.info('client-disconnected', { roomId, socketId: socket.id, role: socket.data.role })
       if (socket.data.role === 'admin') {
         socket.to(String(roomId)).emit('admin-left')
         rs?.cancelAdminSocketId(socket.id)
@@ -277,13 +280,13 @@ function handleAdminLeft(socket: Socket) {
   socket.on('admin-left', async () => {
     try {
       const roomId = socket.data.roomId;
-      console.log('admin admin-left, ', roomId);
+      log.info('admin-left', { roomId });
       socket.to(String(roomId)).emit('admin-left', {}, () => {
         socket.leave(String(roomId));
         socket.disconnect();
       });
     } catch (error) {
-      console.error(error);
+      log.error('admin-left-failed', { error });
       socket.emit('error', { message: 'admin离开房间失败' });
     }
   });
@@ -316,7 +319,7 @@ function handleHeartBeat(socket: Socket) {
       await heartBeat(roomId, socket.id, socket.data.role);
       cb(true);
     } catch (error) {
-      console.error('Heartbeat error:', error);
+      log.error('heartbeat-failed', { error });
       cb(false)
     }
   });
@@ -324,7 +327,7 @@ function handleHeartBeat(socket: Socket) {
 
 function handleReceiverSuccess(socket: Socket) {
   socket.on('receiver-success', async (success, cb) => {
-    console.log('receiver-success1', success, socket.data.roomId, socket.id);
+    log.info('receiver-success', { success, roomId: socket.data.roomId, socketId: socket.id });
     if (success) {
       const used = await useCDKey(socket.data.roomId, '127.0.0.1', -1);
       socket.to(String(socket.data.roomId)).emit('receiver-success', used, true);
@@ -343,7 +346,7 @@ function handleReceiverSuccess(socket: Socket) {
 function handleSenderSuccess(socket: Socket) {
   socket.on('sender-success', async (cb) => {
     // 通知接收，接收下线
-    console.log('sender-success', socket.data.roomId, socket.id);
+    log.info('sender-success', { roomId: socket.data.roomId, socketId: socket.id });
     const used = await useCDKey(socket.data.roomId, '127.0.0.1', -1);
     socket.to(String(socket.data.roomId)).emit('sender-success');
     cb(used);
@@ -366,7 +369,7 @@ function handleAdminSend(socket: Socket) {
     rs!.setData(data);
     socket.to(String(roomId)).emit('admin-send', data, used! + 1, total, async () => {
       // 发送成功减次数
-      console.log('send success........', roomId, data.length);
+      log.info('admin-send-success', { roomId, dataLength: data.length });
       // 直接返回原结果
       cb(used, total);
     });
@@ -376,7 +379,7 @@ function handleAdminSend(socket: Socket) {
 function handleAdminReady(socket: Socket) {
   socket.on('admin-ready', async (ready, cb) => {
     const roomId = socket.data.roomId;
-    console.log('admin-ready', ready);
+    log.info('admin-ready', { roomId, ready });
     const rs = roomCache.getRoom(roomId)
     rs!.senderReady = true
     socket.to(String(roomId)).emit('admin-ready', ready);
@@ -387,7 +390,7 @@ function handleAdminReady(socket: Socket) {
 function handleUserReady(socket: Socket) {
   socket.on('user-ready', async (ready, cb) => {
     const roomId = socket.data.roomId;
-    console.log('user-ready', ready);
+    log.info('user-ready', { roomId, ready });
     const rs = roomCache.getRoom(roomId)
     rs!.receiverReady = true
     socket.to(String(roomId)).emit('user-ready', ready);
@@ -401,7 +404,7 @@ function handleAdminJoin(socket: Socket) {
       const adminId = socket.data.adminId;
 
       socket.data.roomId = roomId;
-      console.log('admin-join', adminId, roomId);
+      log.info('admin-join', { adminId, roomId });
       const { cdkeyId, ip } = await adminJoinRoom(roomId, adminId, socket.id);
       socket.data.keyId = cdkeyId;
       socket.data.clientIp = ip;
@@ -409,10 +412,10 @@ function handleAdminJoin(socket: Socket) {
       socket.join(String(roomId));
       socket.to(String(roomId)).emit('admin-join', { roomId, adminId });
       const clientStatus = await checkClientStatus(socket);
-      console.log('admin-join', adminId, roomId, clientStatus);
+      log.info('admin-join-status', { adminId, roomId, ...clientStatus });
       cb({ roomId: roomId, ...clientStatus });
     } catch (error) {
-      console.error(error);
+      log.error('admin-join-failed', { error });
       socket.emit('error', { message: '加入房间失败' });
     }
   });
@@ -420,7 +423,7 @@ function handleAdminJoin(socket: Socket) {
 
 function handleJoinRoom(socket: Socket, TIMEOUT_MS: number) {
   socket.on('join-room', async ({ ip }, cb) => {
-    console.log('join-room:', socket.data, ip);
+    log.info('join-room', { ip, role: socket.data.role, keyId: socket.data.keyId });
     const id = socket.data.keyId;
     socket.data.ip = ip;
     // const existRoom = RoomMap.get(id);
@@ -428,13 +431,13 @@ function handleJoinRoom(socket: Socket, TIMEOUT_MS: number) {
       const room = await clientJoinRoom(ip, id, socket.id, TIMEOUT_MS, socket);
       socket.data.roomId = room.id;
       socket.join(String(room.id));
-      console.log('join-room cb', room.id, cb);
+      log.info('join-room-cb', { roomId: room.id });
       socket.to(String(room.id)).emit('user-join', { roomId: room.id });
       // 要检查admin的状态，是否在线，是否准备
       const adminStatus = await checkAdminStatus(socket);
       cb({ roomId: room.id, ...adminStatus, used: socket.data.used, total: socket.data.total });
     } catch (error) {
-      console.error(error);
+      log.error('join-room-failed', { error });
       socket.emit('error', { message: '加入房间失败' });
     }
   });
@@ -445,7 +448,7 @@ function handleReceiverJoin(socket: Socket) {
     try {
 
       socket.data.roomId = roomId;
-      console.log('receiver-join', roomId);
+      log.info('receiver-join', { roomId });
       const { cdkeyId, ip } = await receiverJoinRoom(roomId, socket.id, socket);
       socket.data.keyId = cdkeyId;
       socket.data.senderIp = ip;
@@ -453,11 +456,11 @@ function handleReceiverJoin(socket: Socket) {
       socket.join(String(roomId));
       socket.to(String(roomId)).emit('receiver-join', { roomId });
       const adminStatus = await checkAdminStatus(socket);
-      console.log('receiver-join', roomId, adminStatus);
+      log.info('receiver-join-status', { roomId, ...adminStatus });
       const rs = roomCache.getRoom(roomId);
       cb({ roomId: roomId, ...adminStatus, data: rs!.data, dataCreatedAt: rs!.dataCreatedAt });
     } catch (error) {
-      console.error(error);
+      log.error('receiver-join-failed', { error });
       socket.emit('error', { message: 'receiver加入房间失败' });
     }
   });
@@ -465,7 +468,7 @@ function handleReceiverJoin(socket: Socket) {
 
 function handleSenderJoin(socket: Socket, TIMEOUT_MS: number) {
   socket.on('sender-join', async ({ ip }, cb) => {
-    console.log('sender-join', socket.data, ip);
+    log.info('sender-join', { ip, keyId: socket.data.keyId, roomId: socket.data.roomId, socketId: socket.id });
     const cdkeyId = socket.data.keyId;
     socket.data.ip = ip;
 
@@ -475,13 +478,13 @@ function handleSenderJoin(socket: Socket, TIMEOUT_MS: number) {
       const rs = roomCache.getRoom(roomId);
       if (!rs) {
         socket.emit('error', { message: '房间不存在' });
-        console.error('房间不存在', roomId, socket.id)
+        log.error('room-not-found', { roomId, socketId: socket.id })
         socket.disconnect();
         return;
       } else {
         const valid = rs.validAdminSocketId(socket.id);
         if (!valid) {
-          console.error('房间已占用', roomId, socket.id, rs.getAdminSocketId())
+          log.error('room-already-occupied', { roomId, socketId: socket.id, occupiedBy: rs.getAdminSocketId() })
           socket.emit('error', { message: '房间已占用' });
           socket.disconnect();
           return;
@@ -493,13 +496,13 @@ function handleSenderJoin(socket: Socket, TIMEOUT_MS: number) {
       }
       socket.data.roomId = room.id;
       socket.join(String(room.id));
-      console.log('sender-join cb', room.id, cb);
+      log.info('sender-join-cb', { roomId: room.id });
       socket.to(String(room.id)).emit('sender-join', { roomId: room.id });
       // 要检查的状态，是否在线，是否准备
       const clientStatus = await checkClientStatus(socket);
       cb({ roomId: room.id, roomCreatedAt: rs.roomCreatedAt, roomExpired: ROOM_EXPIRED, ...clientStatus, used: socket.data.used, total: socket.data.total, data: rs!.data, dataCreatedAt: rs!.dataCreatedAt });
     } catch (error) {
-      console.error(error);
+      log.error('sender-join-failed', { error });
       socket.emit('error', { message: '发送者加入房间失败' });
     }
   });

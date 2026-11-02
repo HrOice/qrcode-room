@@ -2,6 +2,9 @@
 
 import { Socket } from "socket.io";
 import * as ClientSocket from "socket.io-client";
+import { createLogger } from './logger';
+
+const log = createLogger('SocketUtil');
 
 export class SocketEmitter {
     private respTimeout: number;
@@ -29,17 +32,17 @@ export class SocketEmitter {
     async emit(cb?: (param: any)=>void) {
         while(this.retries < this.maxRetry) {
             this.retries ++;
-            console.log(`Retrying (${this.event}:${JSON.stringify(this.data)}) (${this.retries}/${this.maxRetry})...`, this.socket.id);
+            log.info('retry', { event: this.event, data: JSON.stringify(this.data), attempt: `${this.retries}/${this.maxRetry}`, socketId: this.socket.id });
             try {
                 const p = await this.promise();
                 cb?.(p)
                 return p;
             } catch (e) {
-                console.log('error', e);
+                log.error('retry-error', { error: e });
             }
         }
 
-        console.log('Max retries reached, disconnecting...', this.event, this.data);
+        log.warn('max-retries-disconnect', { event: this.event, data: this.data });
         this.socket.disconnect();
         this.onDisconnected()
     }

@@ -1,8 +1,10 @@
 
 import { subMinutes } from "date-fns";
-import prisma from "../db";
+import prisma from '../db';
+import { createLogger } from '../socket/logger';
 
-// 维护ip的房间状态
+const log = createLogger('RoomSvc');
+
 
 /**
  * 获取所有房间
@@ -125,10 +127,10 @@ export async function checkRoomOrCreate(ip: string, cdkeyId: number, socketId: s
     let room = await prisma.room.findFirst({
         where: { ip, cdkeyId }
     })
-    console.log('find room', room)
+    log.info('find-room', { room: room ? { id: room.id, ip: room.ip, cdkeyId: room.cdkeyId } : null })
 
     if (!room) {
-        console.log('room not exist ', ip, cdkeyId, socketId)
+        log.info('room-not-exist-creating', { ip, cdkeyId, socketId })
         room = await prisma.room.create({
             data: {
                 ip,
@@ -140,7 +142,7 @@ export async function checkRoomOrCreate(ip: string, cdkeyId: number, socketId: s
             }
         })
     } else {
-        console.log('room exist ', ip, cdkeyId, socketId, room.id)
+        log.info('room-exist-updating', { ip, cdkeyId, socketId, roomId: room.id })
         room = await prisma.room.update({
             where: { id: room.id },
             data: {
@@ -156,10 +158,10 @@ export async function senderCheckRoomOrCreate(id: number, ip: string, cdkeyId: n
     let room = await prisma.room.findUnique({
         where: { id }
     })
-    console.log('find room', room)
+    log.info('find-room-by-id', { room: room ? { id: room.id, ip: room.ip, cdkeyId: room.cdkeyId } : null })
 
     if (!room) {
-        console.log('room not exist ', ip, cdkeyId, adminSocketId)
+        log.info('room-not-exist-creating', { ip, cdkeyId, adminSocketId })
         room = await prisma.room.create({
             data: {
                 id,
@@ -172,7 +174,7 @@ export async function senderCheckRoomOrCreate(id: number, ip: string, cdkeyId: n
             }
         })
     } else {
-        console.log('room exist ', ip, cdkeyId, adminSocketId, room.id)
+        log.info('room-exist-updating', { ip, cdkeyId, adminSocketId, roomId: room.id })
         room = await prisma.room.update({
             where: { id: room.id },
             data: {

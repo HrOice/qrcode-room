@@ -19,14 +19,25 @@ export async function request<T>(url: string, options: RequestOptions = {}): Pro
     ? '?' + new URLSearchParams(params as Record<string, string>).toString() 
     : ''
   
-  const response = await fetch(`/api${url}${queryString}`, {
-    method,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {})
-    },
-    ...(body ? { body: JSON.stringify(body) } : {})
-  })
+  let response: Response
+  try {
+    response = await fetch(`/api${url}${queryString}`, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      },
+      ...(body ? { body: JSON.stringify(body) } : {})
+    })
+  } catch (error) {
+    // 网络错误处理
+    toast.error('网络连接失败，请检查网络后重试')
+    // 延迟刷新页面，让用户看到提示
+    setTimeout(() => {
+      window.location.reload()
+    }, 2000)
+    throw new Error('网络连接失败')
+  }
 
   if (response.status === 401 && url.startsWith('/admin')) {
 
