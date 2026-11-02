@@ -476,7 +476,7 @@ function WaitingRoom() {
         if (loading || sendSuccess) return
         sendingRef.current = true   
         handleSubmit()
-    }, [textValue, userOnline, isReady, loading, sending, sendSuccess])
+    }, [textValue, userOnline, isReady, loading, sending, sendSuccess, handleSubmit])
     useEffect(() => {
         if (!textValue) return
 
