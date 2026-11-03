@@ -13,9 +13,10 @@ import { Button } from 'react-vant'
 // 创建一个包装组件来处理搜索参数
 function WaitingContent() {
     const router = useRouter()
-    const params = useParams()
+     const params = useParams()
     const [socket, setSocket] = useState<RoomSocket | null>(null)
-    const [reconnect, setReconnect] = useState(false)
+     const [connecting, setConnecting] = useState(true)  // 连接中状态
+     const [reconnect, setReconnect] = useState(false)
     const [reconnectKey, setReconnectKey] = useState(0) // 添加重连计数器
     const [adminJoin, setAdminJoin] = useState(false)
     const [adminReady, setAdminReady] = useState(false)
@@ -65,9 +66,11 @@ function WaitingContent() {
         if (!roomId) {
             throw new Error('房间不存在')
         }
-        if (!roomSocketRef.current) {
+         if (!roomSocketRef.current) {
             const roomSocket = new RoomSocket('student', parseInt(roomId as string), () => {
-                setReconnect(true)
+                 setReconnect(true)
+            }, () => {
+                setConnecting(false)  // 连接建立成功
             })
             roomSocketRef.current = roomSocket
             setReconnect(false)
@@ -299,12 +302,16 @@ function WaitingContent() {
                             <div className="bg-white rounded-lg p-4 space-y-4">
                                 <div className="flex justify-between items-center">
                                     <div className="space-y-2">
-                                        <div>
-                                        对方是否在线：
-                                            <span className={adminJoin ? 'text-green-600' : 'text-red-600'}>
-                                                {adminJoin ? '在线' : '离线'}
-                                            </span>
-                                        </div>
+                                         <div>
+                                         对方是否在线：
+                                            {connecting ? (
+                                                <span className="text-yellow-600">连接中...</span>
+                                            ) : (
+                                                <span className={adminJoin ? 'text-green-600' : 'text-red-600'}>
+                                                    {adminJoin ? '在线' : '离线'}
+                                                </span>
+                                            )}
+                                         </div>
                                         {/* <div>
                                             用户状态：
                                             <span className={'text-green-600'}>
@@ -336,6 +343,13 @@ function WaitingContent() {
                         离开房间
                     </Button>
                 </>
+             )}
+
+            {/* 连接中状态 */}
+            {connecting && !reconnect && (
+                <div className="bg-white rounded-lg p-4 text-center">
+                    <span className="text-yellow-600">正在连接服务器...</span>
+                </div>
             )}
 
             {/* 重连按钮 */}

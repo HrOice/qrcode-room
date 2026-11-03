@@ -10,13 +10,14 @@ export class RoomSocket {
     private heartbeatInterval: NodeJS.Timer | null = null
     private roomId: number | null = null
     private token: string
+    private onConnecting?: () => void
     private onDisconnected?: () => void
 
-    // user使用cdKey，学生不用
-    constructor(token: string, roomId?: number, onDisconnected?: () => void) {
+    constructor(token: string, roomId?: number, onDisconnected?: () => void, onConnecting?: () => void) {
         // 添加 auth 选项，socket.io-client 会自动携带 cookie
-        this.token = token;
-        this.onDisconnected = onDisconnected;
+         this.token = token;
+         this.onDisconnected = onDisconnected;
+        this.onConnecting = onConnecting;
         this.socket = io({
             auth: {
                 token,
@@ -26,10 +27,11 @@ export class RoomSocket {
         this.setupListeners()
     }
 
-    private setupListeners() {
-        this.socket.on('connect', () => {
-            console.log('Connected to socket server')
-        })
+     private setupListeners() {
+         this.socket.on('connect', () => {
+             console.log('Connected to socket server')
+            this.onConnecting?.()
+         })
 
         this.socket.on('disconnect', () => {
             console.log("disconnected...")

@@ -40,7 +40,8 @@ function WaitingRoom() {
     } | null>(null)
     const [loading, setLoading] = useState(false)
     const [sending, setSending] = useState(false)
-    const [reconnect, setReconnect] = useState(true)
+     const [connecting, setConnecting] = useState(true)  // 连接中状态
+     const [reconnect, setReconnect] = useState(false)
     const [reconnectKey, setReconnectKey] = useState(0) // 添加重连计数器
     const [leaveModalOpen, setLeaveModalOpen] = useState(false)
     const readyRef = useRef(false)  // 添加 ref 来跟踪最新状态'
@@ -164,10 +165,12 @@ function WaitingRoom() {
             router.push('/login')
             return
         }
-        if (!roomSocketRef.current) {
-            console.log('new ref admin', roomId)
+         if (!roomSocketRef.current) {
+             console.log('new ref admin', roomId)
             const roomSocket = new RoomSocket(key, undefined, () => {
-                setReconnect(true);
+                 setReconnect(true);
+            }, () => {
+                setConnecting(false)  // 连接建立成功
             })
 
             roomSocketRef.current = roomSocket
@@ -515,9 +518,9 @@ function WaitingRoom() {
 
     return (
         <div className="max-w-2xl px-4 space-y-6">
-            <div className="">
-                <div className="w-full relative flex flex-col items-center">
-                    {roomQRCode && (
+             <div className="">
+                 <div className="w-full relative flex flex-col items-center">
+                    {roomQRCode ? (
                         <><Image
                             src={roomQRCode}
                             width={200}
@@ -531,17 +534,15 @@ function WaitingRoom() {
                                         downloadQRCode(roomQRCode)
                                     }
                                 }} > 保存 </Button>
-                                <div className='w-2 px-2'></div>
-                                {/* <Button
-                                    onClick={() => copyToClipboard(encodeRoomUrl(room.id))}
-                                >
-                                    复制地址
-                                </Button> */}
                             </div>
                         </>
+                    ) : (
+                        <div className="w-48 h-48 border-2 border-dashed border-gray-300 rounded-lg flex items-center justify-center">
+                            <span className="text-gray-400 text-sm">等待连接生成二维码</span>
+                        </div>
                     )}
-                </div>
-            </div>
+                 </div>
+             </div>
             {isReady && (<div className="bg-white rounded-lg px-4 space-y-3">
                 <span className='text-2xl font-bold'>⚠️注意：</span>
                 <div>二维码或者链接自生成后有效期限为25秒   失效请重新生成再次上传，切勿上传相同二维码或者链接</div>
@@ -585,8 +586,14 @@ function WaitingRoom() {
                 {sendSuccess && <div className="text-sm text-red-600">
                     接收者反馈状态: {receiverCallback}
                 </div>}
-            </div>
-            {/* 重连按钮 */}
+             </div>
+            {/* 连接中状态 */}
+            {connecting && !reconnect && (
+                <div className="bg-white rounded-lg p-4 text-center">
+                    <span className="text-yellow-600">正在连接服务器...</span>
+                </div>
+            )}
+             {/* 重连按钮 */}
             {reconnect && (
                 <>
                 <span className='py-4'>网络不佳，请点击重新连接</span>
@@ -678,11 +685,15 @@ function WaitingRoom() {
                 <div className="bg-white rounded-lg p-4 space-y-4">
                     <div className="flex justify-between items-center">
                         <div className="space-y-2">
-                            <div>
-                                学生是否在线:
-                                <span className={`ml-2 ${userOnline ? 'text-green-600' : 'text-red-600'}`}>
-                                    {userOnline ? '在线' : '离线'}
-                                </span>
+                             <div>
+                                 学生是否在线:
+                                {connecting ? (
+                                    <span className="ml-2 text-yellow-600">连接中...</span>
+                                ) : (
+                                    <span className={`ml-2 ${userOnline ? 'text-green-600' : 'text-red-600'}`}>
+                                        {userOnline ? '在线' : '离线'}
+                                    </span>
+                                )}
                                 {/* {userOnline && (
                                     <span className={`ml-2 ${userReady ? 'text-green-600' : 'text-yellow-600'}`}>
                                         {userReady ? '已准备' : '未准备'}
@@ -795,7 +806,15 @@ function WaitingRoom() {
 // 修改默认导出组件
 export default function RoomDetailPage() {
     return (
-        <Suspense fallback={<div className="p-4 text-center">加载中...</div>}>
+        <Suspense fallback={
+            <div className="max-w-2xl px-4 space-y-6">
+                <div className="w-full relative flex flex-col items-center">
+                    <div className="w-48 h-48 border-2 border-dashed border-gray-300 rounded-lg flex items-center justify-center">
+                        <span className="text-gray-400 text-sm">正在加载页面...</span>
+                    </div>
+                </div>
+            </div>
+        }>
             <WaitingRoom />
         </Suspense>
     )
